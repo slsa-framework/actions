@@ -321,7 +321,7 @@ runs:
       run: |
         echo "## SLSA Source Properties Tag Push" >> "$GITHUB_STEP_SUMMARY"
         mkdir metadata
-        "${WORKSPACE}/.bin/sourcetool" --github_token "${GITHUB_TOKEN}" checktag \
+        "${WORKSPACE}/.bin/sourcetool" checktag \
           --commit "${COMMIT_SHA}" --owner "${REPO_OWNER}" \
           --repo "${REPO_NAME}" --tag_name "${REF_NAME}" \
           --actor "${TRIGGERING_ACTOR}" \
