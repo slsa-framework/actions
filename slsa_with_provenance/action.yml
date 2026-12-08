@@ -203,6 +203,25 @@ runs:
         BUILD_FROM_SOURCE: ${{ inputs.build-from-source }}
         VERSION: ${{ inputs.version }}
 
+    # sourcetool releases after v0.7.4, and any build from source, attest all
+    # the commits of a push (--since_commit) and wait themselves for the
+    # attestations of a run that is still going.
+    - id: configure_features
+      name: Check what sourcetool supports
+      shell: bash
+      run: |
+        PUSH_RANGE="false"
+        MIN_PUSH_RANGE_VERSION="v0.7.5"
+        if [ "${BUILD_FROM_SOURCE}" = "true" ]; then
+          PUSH_RANGE="true"
+        elif [ "$(printf '%s\n%s\n' "$MIN_PUSH_RANGE_VERSION" "${VERSION}" | sort -V | head -n1)" = "$MIN_PUSH_RANGE_VERSION" ]; then
+          PUSH_RANGE="true"
+        fi
+        echo "push_range=${PUSH_RANGE}" >> "$GITHUB_OUTPUT"
+      env:
+        BUILD_FROM_SOURCE: ${{ inputs.build-from-source }}
+        VERSION: ${{ inputs.version }}
+
     - id: handle_branch_push
       name: Generate attestations
       if: ${{ startsWith(github.ref, 'refs/heads/') }}
@@ -211,13 +230,26 @@ runs:
       # particular are attacker-controllable and may contain shell
       # metacharacters. PUSH_FLAG is a fixed value computed above so it is
       # intentionally left unquoted to expand to a flag or to nothing.
+      #
+      # A push can add several commits to the branch (a fast-forward or a
+      # rebase merge). sourcetool gets the commit the branch pointed to
+      # before the push and attests every commit added after it, oldest
+      # first. It attests only the pushed commit when the branch is new (the
+      # previous commit is all zeros). After a forced push the previous
+      # commit is not in the history of the branch anymore, so there is no
+      # range to attest and only the pushed commit is.
       run: |
         echo "## SLSA Source Properties Branch Push" >> "$GITHUB_STEP_SUMMARY"
         mkdir metadata
+        SINCE_ARGS=()
+        if [ "${PUSH_RANGE}" = "true" ] && [ "${FORCED}" != "true" ] && [ -n "${BEFORE_SHA}" ]; then
+          SINCE_ARGS=(--since_commit "${BEFORE_SHA}")
+        fi
         "${WORKSPACE}/.bin/sourcetool" checklevelprov \
           --commit "${COMMIT_SHA}" --owner "${REPO_OWNER}" \
           --repo "${REPO_NAME}" --branch "${REF_NAME}" \
           --allow-merge-commits="${ALLOW_MERGE_COMMITS}" \
+          "${SINCE_ARGS[@]}" \
           ${PUSH_FLAG} \
           --output_signed_bundle "${WORKSPACE}/metadata/signed_bundle.intoto.jsonl" >> "$GITHUB_STEP_SUMMARY"
       shell: bash
@@ -230,15 +262,21 @@ runs:
         REF_NAME: ${{ github.ref_name }}
         ALLOW_MERGE_COMMITS: ${{ inputs.allow-merge-commits }}
         PUSH_FLAG: ${{ steps.configure_push.outputs.push_flag }}
+        PUSH_RANGE: ${{ steps.configure_features.outputs.push_range }}
+        BEFORE_SHA: ${{ github.event.before }}
+        FORCED: ${{ github.event.forced }}
 
     # A tag is attested from the VSA of the commit it points to. When the tag
     # is pushed together with its commit, the branch run that issues that VSA
     # is still going when this one starts. Wait for the VSA to show up in the
     # commit's git note before attesting the tag. When it never does, go on and
     # let sourcetool fail with its own error.
+    #
+    # This is only for the sourcetool releases up to v0.7.4: later ones wait
+    # for the VSA themselves.
     - id: wait_for_commit_vsa
       name: Wait for the VSA of the tagged commit
-      if: ${{ startsWith(github.ref, 'refs/tags/') }}
+      if: ${{ startsWith(github.ref, 'refs/tags/') && steps.configure_features.outputs.push_range != 'true' }}
       shell: bash
       run: |
         set -euo pipefail
