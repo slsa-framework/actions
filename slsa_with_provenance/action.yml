@@ -167,9 +167,11 @@ runs:
         results: summary
 
     # The release provenance must be about the downloaded binary, name the
-    # release workflow at the requested tag as the builder, be signed by
-    # the SLSA attester (its attest_actions workflow, at any ref: releases
-    # call it pinned by commit SHA), and reach build level 3.
+    # release workflow at the requested tag as the builder, come from a
+    # build of that tag, be signed by the SLSA attester (its attest_actions
+    # workflow, at any ref: releases call it pinned by commit SHA), and
+    # reach build level 3. Verifier releases after v0.1.2 refuse attester
+    # provenance when no expected tag or branch is given.
     - id: verify_binary_slsa
       name: Verify the sourcetool release with slsa-verifier
       if: steps.slsa_verifier_gate.outputs.verify == 'true'
@@ -180,6 +182,7 @@ runs:
         INPUT_ATTESTATION: ${{ github.workspace }}/.bin/attestations.intoto.jsonl
         INPUT_ARTIFACTS: ${{ github.workspace }}/.bin/sourcetool
         INPUT_EXPECTED_SOURCE: github.com/slsa-framework/source-tool
+        INPUT_EXPECTED_TAG: ${{ inputs.version }}
         INPUT_TRUSTED_BUILDERS: https://github.com/slsa-framework/source-tool/.github/workflows/release.yaml@refs/tags/${{ inputs.version }}
         INPUT_SIGNER: 'sigstore(regexp)::https://token\.actions\.githubusercontent\.com::^https://github\.com/slsa-framework/actions/\.github/workflows/attest_actions\.yml@.*$'
         INPUT_REQUIRE_SIGNATURES: "true"
