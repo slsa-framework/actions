@@ -91,6 +91,7 @@ path:
       - run: |
           slsa-verifier build attestations.intoto.jsonl app-linux-amd64 \
             --param expected_source:github.com/example/app \
+            --param "expected_tag:${GITHUB_REF_NAME}" \
             --param 'trusted_builders:[https://github.com/example/app/.github/workflows/release.yml]' \
             --require-signatures --level 3
 ```
