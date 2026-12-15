@@ -144,6 +144,70 @@ jobs:
           OUTCOME: ${{ steps.wrong.outcome }}
           RESULT: ${{ steps.wrong.outputs.result }}
 
+  verify-sourcetool:
+    name: verify/build (sourcetool release)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # slsa_with_provenance verifies the sourcetool release it downloads
+      # with slsa-verifier, but it only runs on pushes and writes
+      # attestations, so it cannot be called from here. This job makes the
+      # same verification with the versions pinned in this repository, to
+      # find out in the pull request when a new one does not work.
+      - name: Read the pinned sourcetool and slsa-verifier versions
+        id: pins
+        shell: bash
+        run: |
+          sourcetool="$(yq '.on.workflow_call.inputs.version.default' .github/workflows/compute_slsa_source.yml)"
+          verifier="$(yq '.runs.steps[] | select(.id == "download_verifier") | .env.VERSION' slsa_with_provenance/action.yml)"
+          for version in "${sourcetool}" "${verifier}"; do
+            case "${version}" in
+              v[0-9]*) ;;
+              *) echo "::error::could not read a pinned version, got: '${version}'"; exit 1 ;;
+            esac
+          done
+          echo "sourcetool ${sourcetool}, slsa-verifier ${verifier}"
+          echo "sourcetool=${sourcetool}" >> "$GITHUB_OUTPUT"
+          echo "verifier=${verifier}" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch the sourcetool release and its provenance
+        shell: bash
+        run: |
+          base="https://github.com/slsa-framework/source-tool/releases/download/${VERSION}"
+          curl -sSfL --retry 3 -o sourcetool "${base}/sourcetool-${VERSION}-linux-amd64"
+          curl -sSfL --retry 3 -o attestations.intoto.jsonl "${base}/attestations.intoto.jsonl"
+        env:
+          VERSION: ${{ steps.pins.outputs.sourcetool }}
+
+      # Keep these in step with the verify_binary_slsa step of
+      # slsa_with_provenance/action.yml.
+      - id: verify
+        uses: ./verify/build
+        with:
+          version: ${{ steps.pins.outputs.verifier }}
+          attestation: attestations.intoto.jsonl
+          artifacts: sourcetool
+          expected-source: github.com/slsa-framework/source-tool
+          expected-tag: ${{ steps.pins.outputs.sourcetool }}
+          trusted-builders: https://github.com/slsa-framework/source-tool/.github/workflows/release.yaml@refs/tags/${{ steps.pins.outputs.sourcetool }}
+          signer: 'sigstore(regexp)::https://token\.actions\.githubusercontent\.com::^https://github\.com/slsa-framework/actions/\.github/workflows/attest_actions\.yml@.*$'
+          require-signatures: true
+          level: 3
+
+      - name: Outputs
+        shell: bash
+        run: |
+          test "${RESULT}" = PASS
+          test "${LEVEL}" = 3
+        env:
+          RESULT: ${{ steps.verify.outputs.result }}
+          LEVEL: ${{ steps.verify.outputs.level }}
+
   verify-source:
     name: verify/source (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
