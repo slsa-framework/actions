@@ -150,7 +150,7 @@ runs:
       shell: bash
       run: "${GITHUB_ACTION_PATH}/../install/verifier/download.sh"
       env:
-        VERSION: v0.1.2
+        VERSION: v0.1.3
         REPO: slsa-framework/verifier
         VERIFY: "true"
 
