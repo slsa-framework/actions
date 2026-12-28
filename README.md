@@ -12,8 +12,15 @@ GitHub Actions for producing and verifying SLSA attestations.
 | [`verify/source`](verify/source) | Verifies a SLSA source provenance attestation, from a file or a commit's git note |
 | [`verify/vsa`](verify/vsa) | Verifies a SLSA Verification Summary Attestation and the verifier that issued it |
 
-Every action is a composite action: pin it by commit SHA, pass inputs
-through `with:`, and see each action's README for its inputs and outputs.
+The actions in the table are composite actions: pin them by commit SHA, pass
+inputs through `with:`, and see each action's README for its inputs and
+outputs.
+
+The reusable workflow that signs the attestation is not a composite action.
+Call it at a release tag that contains it (`v0.2.0` or later), never a branch:
+the ref is recorded in the signing certificate and is part of the identity
+consumers verify. A commit SHA pin works too, but then consumers must pin that
+SHA; see [Pinning and versions](docs/migration-generator.md#pinning-and-versions).
 
 Coming from slsa-github-generator or slsa-verifier? See the
 [migration guide](docs/migration.md).
