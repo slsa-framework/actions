@@ -10,9 +10,15 @@ generates a signed SLSA build provenance attestation
 Add the reusable workflow as a job to the workflow you want attested. The
 attester waits for every other job in the run, collects their artifacts and
 attests them. Signing happens inside the reusable workflow, so the sigstore
-certificate identifies the `slsa-framework/actions` workflow as the signer —
-the attestation carries a builder identity independent of the calling
-workflow, the way slsa-github-generator worked.
+certificate identifies the `slsa-framework/actions` workflow as the signer,
+while `builder.id` names the workflow that was observed. Signer and builder
+are therefore distinct identities — the inverse of `slsa-github-generator`,
+where `builder.id` named the generator and the calling workflow appeared in
+`invocation.configSource`.
+
+Call the reusable workflow at a release tag (`v0.2.0` or later contains it),
+never a branch; the ref is part of the signing identity. Pin the composite
+action in the direct-call example to a commit SHA.
 
 With `build-from-source: false` the action downloads a released
 slsa-attester binary and verifies it against the SLSA provenance published
@@ -32,7 +38,7 @@ jobs:
       id-token: write
       actions: read
       contents: read
-    uses: slsa-framework/actions/.github/workflows/attest_actions.yml@main
+    uses: slsa-framework/actions/.github/workflows/attest_actions.yml@vX.Y.Z
 ```
 
 ### Why the attestation must run in its own job
@@ -67,7 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # No other steps in this job: the attester refuses shared jobs.
-      - uses: slsa-framework/actions/attest/actions@main
+      - uses: slsa-framework/actions/attest/actions@<commit-sha>
 ```
 
 Setting `unsafe-shared-job: true` disables the check. Don't: an attestation
